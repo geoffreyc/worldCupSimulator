@@ -1,0 +1,7 @@
+deploy.config.sh
+.build/
+.env.production
+id
+id.*
+*.pem
+*.key
