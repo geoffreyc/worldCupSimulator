@@ -81,10 +81,23 @@ make shell   # shell in the app container
 ```
 
 Ports: app (Vite) http://localhost:5173 · API (nginx) http://localhost:8080/api ·
-MySQL host 33060. Scheduler runs `data:fetch` 05:00 + `cache:rebuild` 05:30 daily.
+MySQL host 33060.
 
-`model:tune` runs a backtest + auto-tune loop; tuned params land in `model_meta`
-and are merged over `config/model.php`.
+## Scheduling (`backend/routes/console.php`)
+
+The scheduler container (`schedule:work` locally; OS cron `* * * * * artisan
+schedule:run` in prod) runs:
+- `data:fetch` **hourly** (:00) + `cache:rebuild` **hourly** (:15) — re-sync the
+  raw data each hour and recompute the cache tables so live results surface within
+  the hour (the algorithm only reads the cache tables, so the rebuild must follow
+  the fetch).
+- `model:tune` **daily at 05:30** — backtest + auto-tune coefficients (RPS); it
+  only persists on improvement, writes tuned params to `model_meta` (merged over
+  `config/model.php`), and rebuilds the cache itself afterward.
+
+To change cadence, edit `routes/console.php` (read live each `schedule:run`, not
+config/route-cached). On the prod server this file is the source of truth — push
+just it (no full redeploy needed).
 
 ## Deploy
 
