@@ -33,7 +33,6 @@ class PointInTimeRatingBuilder
         $homeAdv = (float) config('model.elo.home_advantage');
         $kBase = config('model.elo.k_base');
         $halfLife = (float) config('model.half_life_years');
-        $wcHalfLife = (float) config('model.wc_goal_env_half_life', 1.0);
         $window = (int) config('model.form_window');
         $minMatches = (int) config('model.min_matches_for_stats');
 
@@ -53,10 +52,6 @@ class PointInTimeRatingBuilder
         $awayGoalsW = 0.0;
         $venueW = 0.0;
 
-        // World-Cup-only goal environment (decayed), for the tournament goal blend.
-        $wcGoalsW = 0.0;
-        $wcGamesW = 0.0;
-
         $recent = [];     // teamId => list of recent results (ascending), trimmed to $window
 
         DB::table('matches')
@@ -68,8 +63,7 @@ class PointInTimeRatingBuilder
             ->each(function ($m) use (
                 &$elo, &$matchesUsed, &$for, &$against, &$weightSum,
                 &$leagueGoalsW, &$leagueGamesW, &$homeGoalsW, &$awayGoalsW, &$venueW, &$recent,
-                &$wcGoalsW, &$wcGamesW,
-                $eloStart, $homeAdv, $kBase, $halfLife, $wcHalfLife, $refTs, $secondsPerYear, $window
+                $eloStart, $homeAdv, $kBase, $halfLife, $refTs, $secondsPerYear, $window
             ) {
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;
@@ -86,8 +80,7 @@ class PointInTimeRatingBuilder
 
                 $gd = abs($hs - $as);
                 $gMult = $gd <= 1 ? 1.0 : ($gd === 2 ? 1.5 : (11 + $gd) / 8.0);
-                $imp = $this->importance($m->tournament);
-                $k = $kBase[$imp];
+                $k = $kBase[$this->importance($m->tournament)];
 
                 $delta = $k * $gMult * ($resultHome - $expHome);
                 $elo[$h] = $eh + $delta;
@@ -113,14 +106,6 @@ class PointInTimeRatingBuilder
                 $leagueGoalsW += $w * ($hs + $as);
                 $leagueGamesW += 2 * $w;
 
-                if ($imp === 'world_cup') {
-                    // Short half-life so the current edition dominates the WC goal
-                    // environment as it's played (past editions fade quickly).
-                    $wWc = 0.5 ** ($ageYears / $wcHalfLife);
-                    $wcGoalsW += $wWc * ($hs + $as);
-                    $wcGamesW += 2 * $wWc;
-                }
-
                 if (! $m->neutral) {
                     $homeGoalsW += $w * $hs;
                     $awayGoalsW += $w * $as;
@@ -133,7 +118,6 @@ class PointInTimeRatingBuilder
             });
 
         $leagueAvg = $leagueGamesW > 0 ? $leagueGoalsW / $leagueGamesW : 1.4;
-        $wcAvg = $wcGamesW > 0 ? $wcGoalsW / $wcGamesW : $leagueAvg;
 
         $attack = [];
         $defense = [];
@@ -195,8 +179,6 @@ class PointInTimeRatingBuilder
                 'fifa_std' => round($fifaStd, 2),
                 'league_avg_goals' => round($leagueAvg, 4),
                 'home_goal_factor' => round($homeGoalFactor, 4),
-                'wc_avg_goals' => round($wcAvg, 4),
-                'wc_weight' => round($wcGamesW, 4),
             ],
             cutoff: $cutoff,
         );

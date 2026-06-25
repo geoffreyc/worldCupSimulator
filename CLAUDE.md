@@ -35,14 +35,8 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
 - Controllers: `PredictionController`, `WorldCupController`, `TeamController`.
 - Routes: `backend/routes/api.php`. Frontend: `frontend/src/`.
 - Model params: `backend/config/model.php` (Elo K-factors, recency half-life,
-  Elo/FIFA blend weights, Dixon-Coles ρ, `goal_scale`). Data-derived stats live in
-  `model_meta`, refreshed each `cache:rebuild`.
-- WC goal environment: the RPS-tuned `goal_scale` (~0.86) suppresses goal totals,
-  which under-predicts a high-scoring tournament. `WorldCupFixtureService::withWorldCupGoalEnv`
-  re-centres WC-only predictions (group fixtures + bracket) on a short-half-life
-  World-Cup goal rate (`PointInTimeRatingBuilder` `wc_avg_goals`/`wc_weight`),
-  shrunk by `model.wc_goal_env_prior`. Self-corrects within the tournament (MD1
-  can't benefit; MD2+ does). The generic `/predict` simulator is unaffected.
+  Elo/FIFA blend weights, Dixon-Coles ρ). Data-derived stats live in `model_meta`,
+  refreshed each `cache:rebuild`.
 
 ## API
 
