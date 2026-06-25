@@ -99,7 +99,7 @@ class WorldCupFixtureService
         $result = $this->predictions->compose(
             $ratings->inputsFor($home),
             $ratings->inputsFor($away),
-            $ratings->params,
+            $this->withWorldCupGoalEnv($ratings->params),
             neutral: true,
             knockout: $knockout,
         );
@@ -123,6 +123,33 @@ class WorldCupFixtureService
         }
 
         return $payload;
+    }
+
+    /**
+     * Re-centre the per-team goal baseline on the (recency-weighted) World-Cup
+     * scoring environment for World Cup predictions. The global goal_scale is tuned
+     * to minimise RPS over all of history and suppresses goal totals; that bias is
+     * worst at a high-scoring tournament. Since the predicted baseline rate is
+     * league_avg_goals * goal_scale, we target league_avg = wc_avg_goals / goal_scale
+     * so the baseline tracks the WC goal rate, then shrink toward the global mean by
+     * a pseudo-count so it's stable early and self-corrects as the tournament plays
+     * out. With no World Cup history it's a no-op.
+     */
+    private function withWorldCupGoalEnv(array $params): array
+    {
+        $league = (float) ($params['league_avg_goals'] ?? 1.4);
+        $wcAvg = (float) ($params['wc_avg_goals'] ?? $league);
+        $wcWeight = (float) ($params['wc_weight'] ?? 0.0);
+        $scale = (float) config('model.goal_scale', 1.0);
+
+        if ($wcWeight > 0.0 && $scale > 0.0) {
+            $prior = (float) config('model.wc_goal_env_prior', 30.0);
+            $trust = $wcWeight / ($wcWeight + $prior);
+            $leagueTarget = $wcAvg / $scale;
+            $params['league_avg_goals'] = round($league + ($leagueTarget - $league) * $trust, 4);
+        }
+
+        return $params;
     }
 
     /**

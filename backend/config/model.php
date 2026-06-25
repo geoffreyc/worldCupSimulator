@@ -45,6 +45,16 @@ return [
     // tunes this to correct any systematic over/under-estimation of goals.
     'goal_scale' => 1.0,
 
+    // World-Cup goal-environment correction (applied to World Cup predictions only).
+    // The globally RPS-tuned goal_scale suppresses goal totals (~14% here), which
+    // bites hardest at a high-scoring tournament like the 48-team 2026 edition. For
+    // WC fixtures the per-team baseline is re-centred on the World-Cup goal rate,
+    // computed with a short half-life so the *current* edition dominates as it's
+    // played, and shrunk toward the global mean by `prior` pseudo team-games until
+    // enough of the tournament has happened.
+    'wc_goal_env_prior' => 30.0,        // pseudo team-games (higher = trust global longer)
+    'wc_goal_env_half_life' => 1.0,     // years; short so the current edition leads
+
     // Poisson score matrix.
     'max_goals' => 10,
     'dixon_coles_rho' => -0.05, // low-score dependency correction
