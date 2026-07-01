@@ -75,6 +75,7 @@ class BacktestEngine
     {
         $halfLifeSeconds = (float) config('model.half_life_years') * self::SECONDS_PER_YEAR;
         $strengthWeight = config('model.strength_weight') ?? [];
+        $useXg = (bool) config('model.use_xg');
         $homeAdv = (float) config('model.elo.home_advantage');
         $kBase = config('model.elo.k_base');
         $eloStart = (float) config('model.elo.start');
@@ -230,12 +231,16 @@ class BacktestEngine
             // counts $impW times toward the strength/league aggregates.
             $impW = $strengthWeight[$m['imp']] ?? 1.0;
 
-            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $h, $m['hs'], $m['as'], $t, $halfLifeSeconds, $impW);
-            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $a, $m['as'], $m['hs'], $t, $halfLifeSeconds, $impW);
+            // Prefer xG for the strength signal where available (Elo + venue factor use actual goals).
+            $hgv = $useXg && $m['hxg'] !== null ? $m['hxg'] : $m['hs'];
+            $agv = $useXg && $m['axg'] !== null ? $m['axg'] : $m['as'];
+
+            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $h, $hgv, $agv, $t, $halfLifeSeconds, $impW);
+            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $a, $agv, $hgv, $t, $halfLifeSeconds, $impW);
 
             $gf = $this->decay($gGoals, $gLastTs, $t, $halfLifeSeconds);
             $gm = $this->decay($gGames, $gLastTs, $t, $halfLifeSeconds);
-            $gGoals = $gf + $impW * ($m['hs'] + $m['as']);
+            $gGoals = $gf + $impW * ($hgv + $agv);
             $gGames = $gm + $impW * 2;
             if (! $m['neutral']) {
                 $gHome = $this->decay($gHome, $gLastTs, $t, $halfLifeSeconds) + $impW * $m['hs'];
@@ -306,7 +311,7 @@ class BacktestEngine
         );
     }
 
-    private function accumulate(array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $id, int $gf, int $ga, int $t, float $hl, float $impW = 1.0): void
+    private function accumulate(array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $id, float $gf, float $ga, int $t, float $hl, float $impW = 1.0): void
     {
         $factor = isset($lastTs[$id]) ? 0.5 ** (($t - $lastTs[$id]) / $hl) : 1.0;
         $sFor[$id] = ($sFor[$id] ?? 0) * $factor + $impW * $gf;
@@ -398,7 +403,7 @@ class BacktestEngine
         $rows = DB::table('matches')
             ->orderBy('match_date')
             ->orderBy('id')
-            ->get(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'match_date', 'neutral', 'tournament']);
+            ->get(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'home_xg', 'away_xg', 'match_date', 'neutral', 'tournament']);
 
         $out = [];
         foreach ($rows as $r) {
@@ -407,6 +412,8 @@ class BacktestEngine
                 'a' => (int) $r->away_team_id,
                 'hs' => (int) $r->home_score,
                 'as' => (int) $r->away_score,
+                'hxg' => $r->home_xg !== null ? (float) $r->home_xg : null,
+                'axg' => $r->away_xg !== null ? (float) $r->away_xg : null,
                 'ts' => strtotime($r->match_date),
                 'neutral' => (bool) $r->neutral,
                 'imp' => TournamentImportance::classify($r->tournament),

@@ -35,6 +35,7 @@ class PointInTimeRatingBuilder
         $halfLife = (float) config('model.half_life_years');
         $window = (int) config('model.form_window');
         $minMatches = (int) config('model.min_matches_for_stats');
+        $useXg = (bool) config('model.use_xg');
 
         $refTs = Carbon::parse($cutoff)->timestamp;
         $secondsPerYear = 365.25 * 86400;
@@ -56,19 +57,22 @@ class PointInTimeRatingBuilder
 
         DB::table('matches')
             ->where('match_date', '<', $cutoff)
-            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'tournament', 'neutral', 'match_date'])
+            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'home_xg', 'away_xg', 'tournament', 'neutral', 'match_date'])
             ->orderBy('match_date')
             ->orderBy('id')
             ->cursor()
             ->each(function ($m) use (
                 &$elo, &$matchesUsed, &$for, &$against, &$weightSum,
                 &$leagueGoalsW, &$leagueGamesW, &$homeGoalsW, &$awayGoalsW, &$venueW, &$recent,
-                $eloStart, $homeAdv, $kBase, $halfLife, $refTs, $secondsPerYear, $window
+                $eloStart, $homeAdv, $kBase, $halfLife, $refTs, $secondsPerYear, $window, $useXg
             ) {
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;
                 $hs = (int) $m->home_score;
                 $as = (int) $m->away_score;
+                // Prefer xG for the strength signal where available (Elo/form use actual results).
+                $hg = $useXg && $m->home_xg !== null ? (float) $m->home_xg : $hs;
+                $ag = $useXg && $m->away_xg !== null ? (float) $m->away_xg : $as;
 
                 // --- Elo (chronological, identical to EloBuilder) ---
                 $eh = $elo[$h] ??= $eloStart;
@@ -95,15 +99,15 @@ class PointInTimeRatingBuilder
                 $ageYears = ($refTs - strtotime($m->match_date)) / $secondsPerYear;
                 $w = 0.5 ** ($ageYears / $halfLife);
 
-                $for[$h] = ($for[$h] ?? 0) + $w * $hs;
-                $against[$h] = ($against[$h] ?? 0) + $w * $as;
+                $for[$h] = ($for[$h] ?? 0) + $w * $hg;
+                $against[$h] = ($against[$h] ?? 0) + $w * $ag;
                 $weightSum[$h] = ($weightSum[$h] ?? 0) + $w;
 
-                $for[$a] = ($for[$a] ?? 0) + $w * $as;
-                $against[$a] = ($against[$a] ?? 0) + $w * $hs;
+                $for[$a] = ($for[$a] ?? 0) + $w * $ag;
+                $against[$a] = ($against[$a] ?? 0) + $w * $hg;
                 $weightSum[$a] = ($weightSum[$a] ?? 0) + $w;
 
-                $leagueGoalsW += $w * ($hs + $as);
+                $leagueGoalsW += $w * ($hg + $ag);
                 $leagueGamesW += 2 * $w;
 
                 if (! $m->neutral) {

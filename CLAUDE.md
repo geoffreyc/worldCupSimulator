@@ -24,7 +24,9 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
 - **Data** — public [martj42 international results](https://github.com/martj42/international_results)
   (~49k matches, 1872→present), re-fetched daily; FIFA rankings; and free
   [Transfermarkt](https://github.com/dcaribou/transfermarkt-datasets) national-team
-  squad market values (`team_market_values`, dated → point-in-time).
+  squad market values (`team_market_values`, dated → point-in-time); and free
+  [StatsBomb](https://github.com/statsbomb/open-data) match xG (`matches.home_xg/away_xg`,
+  WC 2018/22 + Euro 2020/24) used in place of goals for strengths when `use_xg` is on.
 - **frontend/** — React + Vite SPA, WC2026 theme, en/fr i18n.
 
 ## Key code
@@ -35,7 +37,8 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
   `TeamResolver`.
 - Commands: `backend/app/Console/Commands/` — `DataFetch`, `CacheRebuild`, `ModelTune`,
   `TransfermarktFetch` (`data:transfermarkt`, ingests the squad-value CSV built by
-  `backend/tools/transfermarkt_national_values.py` from free Transfermarkt raw data).
+  `backend/tools/transfermarkt_national_values.py` from free Transfermarkt raw data),
+  `XgFetch` (`data:xg`, ingests the xG CSV built by `backend/tools/statsbomb_xg.py`).
 - Controllers: `PredictionController`, `WorldCupController`, `TeamController`.
 - Routes: `backend/routes/api.php`. Frontend: `frontend/src/`.
 - Model params: `backend/config/model.php` (Elo K-factors, recency half-life,

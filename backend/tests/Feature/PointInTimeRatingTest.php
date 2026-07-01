@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\FifaRanking;
 use App\Models\Team;
 use App\Services\PointInTimeRatingBuilder;
+use App\Services\RatingBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -28,6 +29,48 @@ class PointInTimeRatingTest extends TestCase
             'away_score' => $as,
             'tournament' => $tournament,
             'neutral' => false,
+            'source' => 'test',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /** With use_xg on, xG replaces actual goals for the attack/defense strengths. */
+    public function test_xg_replaces_goals_in_strength_when_enabled(): void
+    {
+        $a = $this->team('AAA');
+        $b = $this->team('BBB');
+        $x = $this->team('XXX');
+        $y = $this->team('YYY');
+        // A and B both scored exactly 1 goal, but A generated far more xG.
+        $this->xgMatch($a->id, $x->id, 1, 0, 4.0, 0.2);
+        $this->xgMatch($b->id, $y->id, 1, 0, 1.0, 0.2);
+
+        $builder = app(RatingBuilder::class);
+
+        config(['model.use_xg' => false]);
+        $goals = $builder->build();
+        // Same actual goals → identical attack strength.
+        $this->assertEqualsWithDelta($goals['attack'][$a->id], $goals['attack'][$b->id], 1e-9);
+
+        config(['model.use_xg' => true]);
+        $xg = $builder->build();
+        // A's superior xG now lifts its attack strength above B's.
+        $this->assertGreaterThan($xg['attack'][$b->id], $xg['attack'][$a->id]);
+    }
+
+    private function xgMatch(int $home, int $away, int $hs, int $as, float $hxg, float $axg): void
+    {
+        DB::table('matches')->insert([
+            'match_date' => '2024-01-01',
+            'home_team_id' => $home,
+            'away_team_id' => $away,
+            'home_score' => $hs,
+            'away_score' => $as,
+            'home_xg' => $hxg,
+            'away_xg' => $axg,
+            'tournament' => 'FIFA World Cup',
+            'neutral' => true,
             'source' => 'test',
             'created_at' => now(),
             'updated_at' => now(),

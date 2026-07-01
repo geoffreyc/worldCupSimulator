@@ -28,6 +28,7 @@ class RatingBuilder
     {
         $halfLife = (float) config('model.half_life_years');
         $strengthWeight = config('model.strength_weight') ?? [];
+        $useXg = (bool) config('model.use_xg');
         $refTs = Carbon::parse(DB::table('matches')->max('match_date'))->timestamp;
         $secondsPerYear = 365.25 * 86400;
 
@@ -42,11 +43,11 @@ class RatingBuilder
         $venueW = 0.0;
 
         DB::table('matches')
-            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'neutral', 'match_date', 'tournament'])
+            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'home_xg', 'away_xg', 'neutral', 'match_date', 'tournament'])
             ->cursor()
             ->each(function ($m) use (
                 &$for, &$against, &$weightSum, &$leagueGoalsW, &$leagueGamesW,
-                &$homeGoalsW, &$awayGoalsW, &$venueW, $refTs, $secondsPerYear, $halfLife, $strengthWeight
+                &$homeGoalsW, &$awayGoalsW, &$venueW, $refTs, $secondsPerYear, $halfLife, $strengthWeight, $useXg
             ) {
                 $ageYears = (($refTs - Carbon::parse($m->match_date)->timestamp) / $secondsPerYear);
                 // Time decay × tournament-importance weight: a World Cup match
@@ -57,15 +58,19 @@ class RatingBuilder
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;
 
-                $for[$h] = ($for[$h] ?? 0) + $w * $m->home_score;
-                $against[$h] = ($against[$h] ?? 0) + $w * $m->away_score;
+                // Prefer xG for the strength signal where available (falls back to goals).
+                $hg = $useXg && $m->home_xg !== null ? (float) $m->home_xg : $m->home_score;
+                $ag = $useXg && $m->away_xg !== null ? (float) $m->away_xg : $m->away_score;
+
+                $for[$h] = ($for[$h] ?? 0) + $w * $hg;
+                $against[$h] = ($against[$h] ?? 0) + $w * $ag;
                 $weightSum[$h] = ($weightSum[$h] ?? 0) + $w;
 
-                $for[$a] = ($for[$a] ?? 0) + $w * $m->away_score;
-                $against[$a] = ($against[$a] ?? 0) + $w * $m->home_score;
+                $for[$a] = ($for[$a] ?? 0) + $w * $ag;
+                $against[$a] = ($against[$a] ?? 0) + $w * $hg;
                 $weightSum[$a] = ($weightSum[$a] ?? 0) + $w;
 
-                $leagueGoalsW += $w * ($m->home_score + $m->away_score);
+                $leagueGoalsW += $w * ($hg + $ag);
                 $leagueGamesW += 2 * $w;
 
                 if (! $m->neutral) {

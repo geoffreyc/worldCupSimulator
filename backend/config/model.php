@@ -86,4 +86,11 @@ return [
 
     // Only teams with at least this many matches feed the Elo distribution stats.
     'min_matches_for_stats' => 30,
+
+    // Use expected goals (matches.home_xg/away_xg, from StatsBomb Open Data) in
+    // place of actual goals for the attack/defense strengths, where present
+    // (~230 tournament matches; falls back to real goals elsewhere). xG is a
+    // lower-noise estimate of scoring/conceding quality. Elo and form always use
+    // actual results — only the goal-strength signal is affected.
+    'use_xg' => true,
 ];
