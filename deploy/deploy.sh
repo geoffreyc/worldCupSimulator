@@ -11,7 +11,7 @@
 #   ./deploy/deploy.sh [--seed] [--data] [--tune] [--no-build] [--dry-run]
 #
 #   --seed      run `db:seed` after migrating (first deploy / reseed reference data)
-#   --data      run `data:fetch` + `cache:rebuild` after deploying
+#   --data      refresh data sources (`data:fetch` + `data:transfermarkt`) + `cache:rebuild`
 #   --tune      run `model:tune` after deploying (backtest + auto-calibrate the model)
 #   --no-build  reuse the existing frontend/dist instead of rebuilding
 #   --dry-run   show what rsync would transfer, change nothing
@@ -133,7 +133,9 @@ fi
 
 # ---------- 4. remote release steps ----------
 SEED_CMD="true"; $DO_SEED && SEED_CMD="$PHP_BIN artisan db:seed --force"
-DATA_CMD="true"; $DO_DATA && DATA_CMD="$PHP_BIN artisan data:fetch && $PHP_BIN artisan cache:rebuild"
+# data:transfermarkt ingests the committed squad-value CSV (database/data/) into
+# team_market_values; it must precede cache:rebuild so mv_mean/std reach model_meta.
+DATA_CMD="true"; $DO_DATA && DATA_CMD="$PHP_BIN artisan data:fetch && $PHP_BIN artisan data:transfermarkt && $PHP_BIN artisan cache:rebuild"
 # model:tune backtests vs actual results, persists tuned params, and runs its own
 # cache:rebuild — so it must come after data is present.
 TUNE_CMD="true"; $DO_TUNE && TUNE_CMD="$PHP_BIN artisan model:tune"

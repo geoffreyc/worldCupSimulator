@@ -52,6 +52,11 @@ Use SSH keys for a true one-click run (`ssh-copy-id USER@host`, or set `SSH_KEY`
 ./deploy/deploy.sh --seed --data   # also seed reference data + fetch/rebuild ratings
 ```
 
+`--data` refreshes every data source — `data:fetch` (match results), `data:transfermarkt`
+(national-team squad values from the committed `database/data/*.csv`), then `cache:rebuild`.
+Run it once when deploying a release that adds/changes a data source (e.g. the
+market-value feature) so the new `team_market_values` table gets populated.
+
 ### First deploy
 With `deploy/.env.production` filled in, the first run uploads it as the server's
 `.env`, then migrates. Add `--seed --data` on that first run to seed the
@@ -61,8 +66,11 @@ teams/WC2026 draw and load the ~49k-match history:
 ./deploy/deploy.sh --seed --data
 ```
 
-After that, routine deploys are just `./deploy/deploy.sh`. The nightly cron keeps
-results and ratings up to date, so you don't need `--data` on every deploy.
+After that, routine deploys are just `./deploy/deploy.sh`. The hourly cron keeps
+results and ratings up to date, so you don't need `--data` on every deploy — only
+when you ship a refreshed squad-value CSV (rebuilt via
+`backend/tools/transfermarkt_national_values.py`), which needs one `--data` run to
+re-ingest.
 
 > If you have no `deploy/.env.production`, the script falls back to bootstrapping
 > the server from the example and stops so you can edit `REMOTE_PATH/.env` by hand.
