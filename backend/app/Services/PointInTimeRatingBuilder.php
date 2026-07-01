@@ -66,6 +66,9 @@ class PointInTimeRatingBuilder
                 &$leagueGoalsW, &$leagueGamesW, &$homeGoalsW, &$awayGoalsW, &$venueW, &$recent,
                 $eloStart, $homeAdv, $kBase, $halfLife, $refTs, $secondsPerYear, $window, $useXg
             ) {
+                if (! TournamentImportance::counts($m->tournament)) {
+                    return;
+                }
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;
                 $hs = (int) $m->home_score;

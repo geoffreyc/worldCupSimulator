@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\FifaRanking;
 use App\Models\Team;
+use App\Services\EloBuilder;
 use App\Services\PointInTimeRatingBuilder;
 use App\Services\RatingBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,6 +58,28 @@ class PointInTimeRatingTest extends TestCase
         $xg = $builder->build();
         // A's superior xG now lifts its attack strength above B's.
         $this->assertGreaterThan($xg['attack'][$b->id], $xg['attack'][$a->id]);
+    }
+
+    /** competition_only mode ignores friendlies across the rating builders. */
+    public function test_competition_only_ignores_non_competition_matches(): void
+    {
+        $a = $this->team('AAA');
+        $b = $this->team('BBB');
+        $this->match($a->id, $b->id, 3, 0, '2024-01-01', 'Friendly');
+        $this->match($a->id, $b->id, 1, 0, '2024-02-01', 'FIFA World Cup');
+
+        $elo = app(EloBuilder::class);
+
+        config(['model.competition_only' => false]);
+        $all = $elo->build();
+        config(['model.competition_only' => true]);
+        $comp = $elo->build();
+
+        // Full model counts both games; competition-only counts just the World Cup one.
+        $this->assertSame(2, $all['matches'][$a->id]);
+        $this->assertSame(1, $comp['matches'][$a->id]);
+        // The World Cup win still moves Elo, so the friendly isn't silently dropping everything.
+        $this->assertGreaterThan(1500.0, $comp['elo'][$a->id]);
     }
 
     private function xgMatch(int $home, int $away, int $hs, int $as, float $hxg, float $axg): void

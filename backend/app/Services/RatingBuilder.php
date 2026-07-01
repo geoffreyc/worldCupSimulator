@@ -49,6 +49,9 @@ class RatingBuilder
                 &$for, &$against, &$weightSum, &$leagueGoalsW, &$leagueGamesW,
                 &$homeGoalsW, &$awayGoalsW, &$venueW, $refTs, $secondsPerYear, $halfLife, $strengthWeight, $useXg
             ) {
+                if (! TournamentImportance::counts($m->tournament)) {
+                    return;
+                }
                 $ageYears = (($refTs - Carbon::parse($m->match_date)->timestamp) / $secondsPerYear);
                 // Time decay × tournament-importance weight: a World Cup match
                 // counts for several friendlies toward the strength estimate.

@@ -11,6 +11,22 @@ namespace App\Services;
  */
 class TournamentImportance
 {
+    /**
+     * Whether a match should feed the model. Always true unless competition-only
+     * mode is on, in which case only the configured competition tiers (World Cup
+     * + regional/continental tournaments by default) count — see config/model.php.
+     */
+    public static function counts(string $tournament): bool
+    {
+        if (! config('model.competition_only')) {
+            return true;
+        }
+
+        $tiers = config('model.competition_importances') ?? ['world_cup', 'continental'];
+
+        return in_array(self::classify($tournament), $tiers, true);
+    }
+
     public static function classify(string $tournament): string
     {
         $t = strtolower($tournament);

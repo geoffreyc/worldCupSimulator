@@ -76,6 +76,8 @@ class BacktestEngine
         $halfLifeSeconds = (float) config('model.half_life_years') * self::SECONDS_PER_YEAR;
         $strengthWeight = config('model.strength_weight') ?? [];
         $useXg = (bool) config('model.use_xg');
+        $competitionOnly = (bool) config('model.competition_only');
+        $compTiers = config('model.competition_importances') ?? ['world_cup', 'continental'];
         $homeAdv = (float) config('model.elo.home_advantage');
         $kBase = config('model.elo.k_base');
         $eloStart = (float) config('model.elo.start');
@@ -134,6 +136,12 @@ class BacktestEngine
 
         foreach ($this->matchRows() as $m) {
             $t = $m['ts'];
+
+            // Competition-only mode: ignore friendlies/qualifiers entirely — they
+            // neither update team state nor get scored.
+            if ($competitionOnly && ! in_array($m['imp'], $compTiers, true)) {
+                continue;
+            }
 
             // Apply FIFA rankings known strictly before this match.
             while ($fifaIdx < $fifaCount && $fifa[$fifaIdx]['ts'] < $t) {

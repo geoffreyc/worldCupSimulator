@@ -31,6 +31,13 @@ return [
     // Recent matches considered for form / streaks.
     'form_window' => 10,
 
+    // Competition-only mode: when true, the model is built from ONLY competition
+    // matches (the tiers in `competition_importances`) — friendlies and, by
+    // default, qualifiers are ignored across Elo, attack/defense, form and the
+    // backtest. Off by default; flip to compare a "real games only" model.
+    'competition_only' => false,
+    'competition_importances' => ['world_cup', 'continental'],
+
     // Elo engine.
     'elo' => [
         'start' => 1500.0,

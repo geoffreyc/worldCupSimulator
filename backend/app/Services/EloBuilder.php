@@ -30,6 +30,9 @@ class EloBuilder
             ->orderBy('id')
             ->cursor()
             ->each(function ($m) use (&$elo, &$matches, $start, $homeAdv, $kBase) {
+                if (! TournamentImportance::counts($m->tournament)) {
+                    return;
+                }
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;
                 $eh = $elo[$h] ??= $start;

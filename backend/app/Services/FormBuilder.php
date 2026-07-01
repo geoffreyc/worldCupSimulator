@@ -18,16 +18,24 @@ class FormBuilder
     public function build(): array
     {
         $window = (int) config('model.form_window');
+        $competitionOnly = (bool) config('model.competition_only');
         $teams = Team::select('id', 'code', 'name', 'flag_emoji')->get()->keyBy('id');
 
         $out = [];
         foreach ($teams as $id => $team) {
-            $rows = DB::table('matches')
+            $query = DB::table('matches')
                 ->where(fn ($q) => $q->where('home_team_id', $id)->orWhere('away_team_id', $id))
                 ->orderByDesc('match_date')
-                ->orderByDesc('id')
-                ->limit($window)
-                ->get(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'match_date']);
+                ->orderByDesc('id');
+
+            // Competition-only: pull a wider slice and keep the last $window that count.
+            $rows = $competitionOnly
+                ? $query->get(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'match_date', 'tournament'])
+                    ->filter(fn ($r) => TournamentImportance::counts($r->tournament))
+                    ->take($window)
+                    ->values()
+                : $query->limit($window)
+                    ->get(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'match_date']);
 
             if ($rows->isEmpty()) {
                 continue;

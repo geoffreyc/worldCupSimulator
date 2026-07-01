@@ -42,7 +42,8 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
 - Controllers: `PredictionController`, `WorldCupController`, `TeamController`.
 - Routes: `backend/routes/api.php`. Frontend: `frontend/src/`.
 - Model params: `backend/config/model.php` (Elo K-factors, recency half-life,
-  Elo/FIFA/market-value blend `weights`, `rest_coeff` fatigue, Dixon-Coles ρ).
+  Elo/FIFA/market-value blend `weights`, `rest_coeff` fatigue, `use_xg`,
+  `competition_only` toggle, Dixon-Coles ρ).
   Data-derived stats (incl. `mv_mean`/`mv_std`) live in `model_meta`, refreshed
   each `cache:rebuild`.
 
