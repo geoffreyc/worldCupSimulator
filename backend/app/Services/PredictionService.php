@@ -125,7 +125,7 @@ class PredictionService
         $beta = (float) config('model.form_beta');
         $scale = (float) config('model.goal_scale', 1.0);
 
-        $g = $coeff * ($powerHome - $powerAway);
+        $g = $coeff * ($powerHome - $powerAway) + $coeff * $this->restEdge($home, $away);
 
         $lambdaHome = $league * $home->attack * $away->defense * $homeFactor
             * exp($g) * exp($beta * $home->formScore) * $scale;
@@ -140,9 +140,27 @@ class PredictionService
         ];
     }
 
+    /**
+     * Freshness edge in Elo points favouring the better-rested side: the
+     * difference in days of rest (each capped at rest_cap_days, beyond which a
+     * team is fully recovered) times rest_coeff. Zero unless both sides carry a
+     * rest figure (scheduled matches only) and rest_coeff is tuned above 0.
+     */
+    private function restEdge(RatingInputs $home, RatingInputs $away): float
+    {
+        $restCoeff = (float) config('model.rest_coeff', 0.0);
+        if ($restCoeff === 0.0 || $home->restDays === null || $away->restDays === null) {
+            return 0.0;
+        }
+
+        $cap = (float) config('model.rest_cap_days', 7.0);
+
+        return $restCoeff * (min($home->restDays, $cap) - min($away->restDays, $cap));
+    }
+
     private function loadTeam(string $code): Team
     {
-        $team = Team::with(['rating', 'form', 'latestFifaRanking'])
+        $team = Team::with(['rating', 'form', 'latestFifaRanking', 'latestMarketValue'])
             ->where('code', $code)
             ->orWhere('name', $code)
             ->first();
@@ -165,25 +183,42 @@ class PredictionService
         return $base + (float) ($adj[$team->confederation] ?? 0);
     }
 
+    /**
+     * Blend Elo, FIFA ranking and squad market value into one Elo-scale power.
+     * FIFA points and (log) market value are each mapped onto the Elo
+     * distribution, then weight-averaged. Missing signals (no FIFA rank, no
+     * market value) drop out and the remaining weights renormalise, so Elo
+     * alone still yields a sensible power. Weights sum to 1 when all present.
+     */
     private function basePower(RatingInputs $team, array $params): float
     {
-        $elo = $team->elo;
-        $fifaPoints = $team->fifaPoints;
-
-        if ($fifaPoints === null) {
-            return $elo;
-        }
-
         $eloMean = (float) ($params['elo_mean'] ?? 1500);
         $eloStd = (float) ($params['elo_std'] ?? 300);
-        $fifaMean = (float) ($params['fifa_mean'] ?? 1500);
-        $fifaStd = (float) ($params['fifa_std'] ?? 150);
-
-        // Map FIFA points onto the Elo distribution, then weight-blend.
-        $fifaAsElo = $eloMean + (($fifaPoints - $fifaMean) / $fifaStd) * $eloStd;
         $weights = config('model.weights');
 
-        return $weights['elo'] * $elo + $weights['fifa'] * $fifaAsElo;
+        // Elo always present — it anchors the scale.
+        $sum = $weights['elo'] * $team->elo;
+        $wSum = $weights['elo'];
+
+        if ($team->fifaPoints !== null) {
+            $fifaMean = (float) ($params['fifa_mean'] ?? 1500);
+            $fifaStd = (float) ($params['fifa_std'] ?? 150);
+            $fifaAsElo = $eloMean + (($team->fifaPoints - $fifaMean) / $fifaStd) * $eloStd;
+            $sum += $weights['fifa'] * $fifaAsElo;
+            $wSum += $weights['fifa'];
+        }
+
+        $wMv = (float) ($weights['mv'] ?? 0.0);
+        if ($wMv > 0 && $team->marketValue !== null && $team->marketValue > 0) {
+            $mvMean = (float) ($params['mv_mean'] ?? 7.8);
+            $mvStd = (float) ($params['mv_std'] ?? 0.6);
+            // Market value is ~log-normal, so blend on the log10 scale.
+            $mvAsElo = $eloMean + ((log10($team->marketValue) - $mvMean) / $mvStd) * $eloStd;
+            $sum += $wMv * $mvAsElo;
+            $wSum += $wMv;
+        }
+
+        return $wSum > 0 ? $sum / $wSum : $team->elo;
     }
 
     private function teamPayload(RatingInputs $team, float $power): array

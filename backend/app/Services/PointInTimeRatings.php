@@ -22,6 +22,8 @@ final class PointInTimeRatings
         public readonly array $form,
         /** @var array<int,array{rank:?int,total_points:?float}> */
         public readonly array $fifa,
+        /** @var array<int,float> team id => squad market value (EUR) as of the cutoff */
+        public readonly array $marketValue,
         /** @var array<int,int> */
         public readonly array $matchesUsed,
         /** @var array<string,float> */
@@ -44,6 +46,7 @@ final class PointInTimeRatings
             'defense' => $this->defense,
             'form' => $this->form,
             'fifa' => $this->fifa,
+            'marketValue' => $this->marketValue,
             'matchesUsed' => $this->matchesUsed,
             'params' => $this->params,
             'cutoff' => $this->cutoff,
@@ -58,6 +61,7 @@ final class PointInTimeRatings
             defense: $a['defense'],
             form: $a['form'],
             fifa: $a['fifa'],
+            marketValue: $a['marketValue'] ?? [],
             matchesUsed: $a['matchesUsed'],
             params: $a['params'],
             cutoff: $a['cutoff'],
@@ -70,6 +74,13 @@ final class PointInTimeRatings
         $id = $team->id;
         $form = $this->form[$id] ?? null;
         $fifa = $this->fifa[$id] ?? null;
+
+        // Rest since the team's most recent match before the cutoff (last_results
+        // are most-recent-first and carry the match date).
+        $lastDate = $form['last_results'][0]['date'] ?? null;
+        $restDays = $lastDate !== null
+            ? max(0.0, (strtotime($this->cutoff) - strtotime($lastDate)) / 86400)
+            : null;
 
         return new RatingInputs(
             code: $team->code,
@@ -85,6 +96,8 @@ final class PointInTimeRatings
             streakType: $form['streak_type'] ?? null,
             streakLen: (int) ($form['streak_len'] ?? 0),
             lastResults: $form['last_results'] ?? [],
+            restDays: $restDays,
+            marketValue: $this->marketValue[$id] ?? null,
         );
     }
 }

@@ -162,8 +162,20 @@ class PointInTimeRatingBuilder
                 $fifaPoints[$r->team_id] = (float) $r->total_points; // last (latest) wins
             });
 
+        // Squad market value as of the cutoff (latest row strictly before it).
+        $marketValue = [];
+        DB::table('team_market_values')
+            ->where('as_of_date', '<', $cutoff)
+            ->orderBy('as_of_date')
+            ->get(['team_id', 'squad_value_eur'])
+            ->each(function ($r) use (&$marketValue) {
+                $marketValue[$r->team_id] = (float) $r->squad_value_eur; // latest-before-cutoff wins
+            });
+        $mvLog = array_map('log10', array_filter($marketValue, fn ($v) => $v > 0));
+
         [$eloMean, $eloStd] = $this->meanStd($eloForStats);
         [$fifaMean, $fifaStd] = $this->meanStd(array_values($fifaPoints));
+        [$mvMean, $mvStd] = $this->meanStd(array_values($mvLog));
 
         return new PointInTimeRatings(
             elo: $elo,
@@ -171,12 +183,15 @@ class PointInTimeRatingBuilder
             defense: $defense,
             form: $form,
             fifa: $fifa,
+            marketValue: $marketValue,
             matchesUsed: $matchesUsed,
             params: [
                 'elo_mean' => round($eloMean, 2),
                 'elo_std' => round($eloStd, 2),
                 'fifa_mean' => round($fifaMean, 2),
                 'fifa_std' => round($fifaStd, 2),
+                'mv_mean' => round($mvMean, 4),
+                'mv_std' => round($mvStd, 4),
                 'league_avg_goals' => round($leagueAvg, 4),
                 'home_goal_factor' => round($homeGoalFactor, 4),
             ],

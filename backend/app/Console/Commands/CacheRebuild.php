@@ -36,6 +36,16 @@ class CacheRebuild extends Command
             ->pluck('total_points', 'team_id')
             ->all();
 
+        // Latest squad market value per team (for the market-value blend distribution).
+        $latestMv = DB::table('team_market_values')
+            ->select('team_id', DB::raw('MAX(as_of_date) as d'))
+            ->groupBy('team_id');
+        $marketValues = DB::table('team_market_values as t')
+            ->joinSub($latestMv, 'l', fn ($j) => $j->on('t.team_id', '=', 'l.team_id')->on('t.as_of_date', '=', 'l.d'))
+            ->pluck('t.squad_value_eur', 't.team_id')
+            ->all();
+        $mvLogForStats = array_map('log10', array_filter($marketValues, fn ($v) => $v > 0));
+
         // Assemble team_ratings rows.
         $ratingRows = [];
         $eloForStats = [];
@@ -72,8 +82,9 @@ class CacheRebuild extends Command
 
         [$eloMean, $eloStd] = $this->meanStd($eloForStats);
         [$fifaMean, $fifaStd] = $this->meanStd(array_values($fifaPoints));
+        [$mvMean, $mvStd] = $this->meanStd(array_values($mvLogForStats));
 
-        DB::transaction(function () use ($ratingRows, $formRows, $ratings, $eloMean, $eloStd, $fifaMean, $fifaStd, $now) {
+        DB::transaction(function () use ($ratingRows, $formRows, $ratings, $eloMean, $eloStd, $fifaMean, $fifaStd, $mvMean, $mvStd, $now) {
             foreach (array_chunk($ratingRows, 500) as $chunk) {
                 DB::table('team_ratings')->upsert(
                     $chunk,
@@ -95,6 +106,8 @@ class CacheRebuild extends Command
                     'elo_std' => round($eloStd, 2),
                     'fifa_mean' => round($fifaMean, 2),
                     'fifa_std' => round($fifaStd, 2),
+                    'mv_mean' => round($mvMean, 4),
+                    'mv_std' => round($mvStd, 4),
                     'league_avg_goals' => round($ratings['league_avg_goals'], 4),
                     'home_goal_factor' => round($ratings['home_goal_factor'], 4),
                 ],

@@ -13,6 +13,7 @@ class ModelTune extends Command
         {--since=2018-01-01 : Only score matches on/after this date}
         {--rounds=2 : Coordinate-descent passes over the parameters}
         {--min-matches=8 : Warm-up: skip teams with fewer prior matches}
+        {--wc-only : Score only World Cup matches (validates World-Cup-specific accuracy; state is still built from the full history)}
         {--dry-run : Compute and report, but do not persist}
         {--reset : Clear tuned params and revert to config defaults}
         {--no-rebuild : Skip the cache:rebuild after applying}';
@@ -35,9 +36,11 @@ class ModelTune extends Command
             'since' => $this->option('since'),
             'rounds' => (int) $this->option('rounds'),
             'min_matches' => (int) $this->option('min-matches'),
+            'wc_only' => (bool) $this->option('wc-only'),
         ];
 
-        $this->info("Backtesting since {$opts['since']} (warm-up ≥ {$opts['min_matches']} matches) …");
+        $scope = $opts['wc_only'] ? ' — World Cup matches only' : '';
+        $this->info("Backtesting since {$opts['since']} (warm-up ≥ {$opts['min_matches']} matches){$scope} …");
         $this->line('Searching — each trial replays the full history once:');
 
         $result = $calibrator->calibrate($opts, function (string $key, float $value, float $rps) {

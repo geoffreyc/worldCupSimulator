@@ -8,6 +8,7 @@ use App\Models\Team;
 use App\Models\TeamForm;
 use App\Models\TeamRating;
 use App\Services\PredictionService;
+use App\Services\RatingInputs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -54,6 +55,63 @@ class PredictionTest extends TestCase
         ]);
 
         return $team;
+    }
+
+    public function test_fresher_team_is_favoured_only_when_rest_coeff_active(): void
+    {
+        $svc = app(PredictionService::class);
+        $params = [
+            'league_avg_goals' => 1.4, 'home_goal_factor' => 1.0,
+            'elo_mean' => 1500, 'elo_std' => 300, 'fifa_mean' => 1500, 'fifa_std' => 150,
+        ];
+        // Two otherwise-identical sides; only rest differs.
+        $side = fn (float $rest) => new RatingInputs(
+            code: 'X', name: 'X', flag: null, confederation: null,
+            elo: 1600, attack: 1.0, defense: 1.0, formScore: 0.0,
+            fifaRank: null, fifaPoints: null, streakType: null, streakLen: 0,
+            lastResults: [], restDays: $rest,
+        );
+
+        // Off (default): rest is ignored, so the matchup is a wash on a neutral field.
+        config(['model.rest_coeff' => 0.0]);
+        $off = $svc->compose($side(7.0), $side(2.0), $params, neutral: true);
+        $this->assertEqualsWithDelta($off['outcome']['home_win'], $off['outcome']['away_win'], 1e-9);
+
+        // On: the fresher home side (7d rest vs 2d) is favoured.
+        config(['model.rest_coeff' => 10.0, 'model.rest_cap_days' => 7.0]);
+        $on = $svc->compose($side(7.0), $side(2.0), $params, neutral: true);
+        $this->assertGreaterThan($on['outcome']['away_win'], $on['outcome']['home_win']);
+
+        // A rest gap beyond the cap is clamped: 30d vs 7d is treated as no edge.
+        $capped = $svc->compose($side(30.0), $side(7.0), $params, neutral: true);
+        $this->assertEqualsWithDelta($capped['outcome']['home_win'], $capped['outcome']['away_win'], 1e-9);
+    }
+
+    public function test_market_value_raises_blended_power_only_when_weighted(): void
+    {
+        $svc = app(PredictionService::class);
+        $params = [
+            'league_avg_goals' => 1.4, 'home_goal_factor' => 1.0,
+            'elo_mean' => 1500, 'elo_std' => 300, 'fifa_mean' => 1500, 'fifa_std' => 150,
+            'mv_mean' => 7.5, 'mv_std' => 0.6,
+        ];
+        $side = fn (?float $mv) => new RatingInputs(
+            code: 'X', name: 'X', flag: null, confederation: null,
+            elo: 1600, attack: 1.0, defense: 1.0, formScore: 0.0,
+            fifaRank: 10, fifaPoints: 1600, streakType: null, streakLen: 0,
+            lastResults: [], marketValue: $mv,
+        );
+
+        // With a market-value weight, the €1bn squad outpowers the €20m one.
+        config(['model.weights' => ['elo' => 0.5, 'fifa' => 0.25, 'mv' => 0.25]]);
+        $on = $svc->compose($side(1_000_000_000), $side(20_000_000), $params, neutral: true);
+        $this->assertGreaterThan($on['away']['power'], $on['home']['power']);
+        $this->assertGreaterThan($on['outcome']['away_win'], $on['outcome']['home_win']);
+
+        // With mv weight zero, squad value is ignored (powers equal).
+        config(['model.weights' => ['elo' => 0.65, 'fifa' => 0.35, 'mv' => 0.0]]);
+        $off = $svc->compose($side(1_000_000_000), $side(20_000_000), $params, neutral: true);
+        $this->assertEqualsWithDelta($off['home']['power'], $off['away']['power'], 1e-6);
     }
 
     public function test_outcome_probabilities_are_normalized(): void

@@ -18,11 +18,13 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
   `team_form`, `model_meta`) hold precomputed aggregates the predictor reads.
 - **Algorithm** — `cache:rebuild` computes World-Football-Elo (chronological),
   time-decay-weighted attack/defense strengths, and recent form.
-  `PredictionService` blends Elo + FIFA rank + form into Poisson goal rates,
-  builds a Dixon-Coles-corrected score matrix, derives outputs per request
-  (reads cache tables only).
+  `PredictionService` blends Elo + FIFA rank + squad market value into a power,
+  adds form + fatigue (rest-days), builds Poisson goal rates → Dixon-Coles-
+  corrected score matrix, derives outputs per request (reads cache tables only).
 - **Data** — public [martj42 international results](https://github.com/martj42/international_results)
-  (~49k matches, 1872→present), re-fetched daily.
+  (~49k matches, 1872→present), re-fetched daily; FIFA rankings; and free
+  [Transfermarkt](https://github.com/dcaribou/transfermarkt-datasets) national-team
+  squad market values (`team_market_values`, dated → point-in-time).
 - **frontend/** — React + Vite SPA, WC2026 theme, en/fr i18n.
 
 ## Key code
@@ -31,12 +33,15 @@ frontend/  React + Vite SPA ─fetch /api/*─► nginx ─► php-fpm (Laravel)
   `EloBuilder`, `RatingBuilder`, `FormBuilder`, `BacktestEngine`,
   `ModelCalibrator`, `PointInTimeRatings*` (backtest), `WorldCupFixtureService`,
   `TeamResolver`.
-- Commands: `backend/app/Console/Commands/` — `DataFetch`, `CacheRebuild`, `ModelTune`.
+- Commands: `backend/app/Console/Commands/` — `DataFetch`, `CacheRebuild`, `ModelTune`,
+  `TransfermarktFetch` (`data:transfermarkt`, ingests the squad-value CSV built by
+  `backend/tools/transfermarkt_national_values.py` from free Transfermarkt raw data).
 - Controllers: `PredictionController`, `WorldCupController`, `TeamController`.
 - Routes: `backend/routes/api.php`. Frontend: `frontend/src/`.
 - Model params: `backend/config/model.php` (Elo K-factors, recency half-life,
-  Elo/FIFA blend weights, Dixon-Coles ρ). Data-derived stats live in `model_meta`,
-  refreshed each `cache:rebuild`.
+  Elo/FIFA/market-value blend `weights`, `rest_coeff` fatigue, Dixon-Coles ρ).
+  Data-derived stats (incl. `mv_mean`/`mv_std`) live in `model_meta`, refreshed
+  each `cache:rebuild`.
 
 ## API
 

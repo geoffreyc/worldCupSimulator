@@ -27,6 +27,7 @@ class RatingBuilder
     public function build(): array
     {
         $halfLife = (float) config('model.half_life_years');
+        $strengthWeight = config('model.strength_weight') ?? [];
         $refTs = Carbon::parse(DB::table('matches')->max('match_date'))->timestamp;
         $secondsPerYear = 365.25 * 86400;
 
@@ -41,14 +42,17 @@ class RatingBuilder
         $venueW = 0.0;
 
         DB::table('matches')
-            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'neutral', 'match_date'])
+            ->select(['home_team_id', 'away_team_id', 'home_score', 'away_score', 'neutral', 'match_date', 'tournament'])
             ->cursor()
             ->each(function ($m) use (
                 &$for, &$against, &$weightSum, &$leagueGoalsW, &$leagueGamesW,
-                &$homeGoalsW, &$awayGoalsW, &$venueW, $refTs, $secondsPerYear, $halfLife
+                &$homeGoalsW, &$awayGoalsW, &$venueW, $refTs, $secondsPerYear, $halfLife, $strengthWeight
             ) {
                 $ageYears = (($refTs - Carbon::parse($m->match_date)->timestamp) / $secondsPerYear);
-                $w = 0.5 ** ($ageYears / $halfLife);
+                // Time decay × tournament-importance weight: a World Cup match
+                // counts for several friendlies toward the strength estimate.
+                $impW = $strengthWeight[TournamentImportance::classify($m->tournament)] ?? 1.0;
+                $w = 0.5 ** ($ageYears / $halfLife) * $impW;
 
                 $h = $m->home_team_id;
                 $a = $m->away_team_id;

@@ -32,6 +32,9 @@ class BacktestEngine
     /** @var list<array{ts:int,team:int,points:float,rank:int}>|null */
     private ?array $fifaTimeline = null;
 
+    /** @var list<array{ts:int,team:int,value:float}>|null */
+    private ?array $mvTimeline = null;
+
     /** @var array<int,string>|null  team id => confederation */
     private ?array $teamConf = null;
 
@@ -53,6 +56,7 @@ class BacktestEngine
         $since = $opts['since'] ?? '2018-01-01';
         $minMatches = (int) ($opts['min_matches'] ?? 8);
         $full = (bool) ($opts['full'] ?? false);
+        $wcOnly = (bool) ($opts['wc_only'] ?? false);
         $sinceTs = strtotime($since);
 
         $original = config('model');
@@ -61,15 +65,16 @@ class BacktestEngine
         }
 
         try {
-            return $this->run($sinceTs, $minMatches, $full);
+            return $this->run($sinceTs, $minMatches, $full, $wcOnly);
         } finally {
             config(['model' => $original]);
         }
     }
 
-    private function run(int $sinceTs, int $minMatches, bool $full): array
+    private function run(int $sinceTs, int $minMatches, bool $full, bool $wcOnly = false): array
     {
         $halfLifeSeconds = (float) config('model.half_life_years') * self::SECONDS_PER_YEAR;
+        $strengthWeight = config('model.strength_weight') ?? [];
         $homeAdv = (float) config('model.elo.home_advantage');
         $kBase = config('model.elo.k_base');
         $eloStart = (float) config('model.elo.start');
@@ -111,6 +116,13 @@ class BacktestEngine
         $fifaIdx = 0;
         $fifaCount = count($fifa);
 
+        $mvTl = $this->marketValueTimeline();
+        $mvIdx = 0;
+        $mvCount = count($mvTl);
+        $mv = [];              // team id => latest squad value known before the match
+        $mvMean = 7.8;
+        $mvStd = 0.6;
+
         $rpsSum = 0.0;
         $predGoals = 0.0;
         $actualGoals = 0.0;
@@ -130,15 +142,23 @@ class BacktestEngine
                 $fifaIdx++;
             }
 
+            // Apply squad market-value snapshots known strictly before this match.
+            while ($mvIdx < $mvCount && $mvTl[$mvIdx]['ts'] < $t) {
+                $mv[$mvTl[$mvIdx]['team']] = $mvTl[$mvIdx]['value'];
+                $mvIdx++;
+            }
+
             if ($processed % self::STATS_REFRESH === 0 && $processed > 0) {
                 [$eloMean, $eloStd] = $this->distribution($elo, $count, $minStats);
                 [$fifaMean, $fifaStd] = $this->meanStd(array_values($fifaPts));
+                [$mvMean, $mvStd] = $this->meanStd(array_map('log10', array_filter(array_values($mv), fn ($v) => $v > 0)));
             }
 
             $h = $m['h'];
             $a = $m['a'];
 
             $evaluate = $t >= $sinceTs
+                && (! $wcOnly || $m['imp'] === 'world_cup')
                 && ($count[$h] ?? 0) >= $minMatches
                 && ($count[$a] ?? 0) >= $minMatches;
 
@@ -154,10 +174,12 @@ class BacktestEngine
                     'elo_std' => $eloStd,
                     'fifa_mean' => $fifaMean,
                     'fifa_std' => $fifaStd,
+                    'mv_mean' => $mvMean,
+                    'mv_std' => $mvStd,
                 ];
 
-                $homeIn = $this->inputs($h, $elo, $eloStart, $sFor, $sAgainst, $sW, $lastTs, $t, $halfLifeSeconds, $leagueAvg, $form, $fifaPts, $fifaRank);
-                $awayIn = $this->inputs($a, $elo, $eloStart, $sFor, $sAgainst, $sW, $lastTs, $t, $halfLifeSeconds, $leagueAvg, $form, $fifaPts, $fifaRank);
+                $homeIn = $this->inputs($h, $elo, $eloStart, $sFor, $sAgainst, $sW, $lastTs, $t, $halfLifeSeconds, $leagueAvg, $form, $fifaPts, $fifaRank, $mv);
+                $awayIn = $this->inputs($a, $elo, $eloStart, $sFor, $sAgainst, $sW, $lastTs, $t, $halfLifeSeconds, $leagueAvg, $form, $fifaPts, $fifaRank, $mv);
 
                 // Predict with the match's real venue: the neutral flag drives home advantage.
                 $rates = $this->predictions->rates($homeIn, $awayIn, $params, $m['neutral']);
@@ -204,17 +226,21 @@ class BacktestEngine
             $elo[$h] = $eh + $delta;
             $elo[$a] = $ea - $delta;
 
-            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $h, $m['hs'], $m['as'], $t, $halfLifeSeconds);
-            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $a, $m['as'], $m['hs'], $t, $halfLifeSeconds);
+            // Tournament-importance weight — mirrors RatingBuilder: this match
+            // counts $impW times toward the strength/league aggregates.
+            $impW = $strengthWeight[$m['imp']] ?? 1.0;
+
+            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $h, $m['hs'], $m['as'], $t, $halfLifeSeconds, $impW);
+            $this->accumulate($sFor, $sAgainst, $sW, $lastTs, $a, $m['as'], $m['hs'], $t, $halfLifeSeconds, $impW);
 
             $gf = $this->decay($gGoals, $gLastTs, $t, $halfLifeSeconds);
             $gm = $this->decay($gGames, $gLastTs, $t, $halfLifeSeconds);
-            $gGoals = $gf + ($m['hs'] + $m['as']);
-            $gGames = $gm + 2;
+            $gGoals = $gf + $impW * ($m['hs'] + $m['as']);
+            $gGames = $gm + $impW * 2;
             if (! $m['neutral']) {
-                $gHome = $this->decay($gHome, $gLastTs, $t, $halfLifeSeconds) + $m['hs'];
-                $gAway = $this->decay($gAway, $gLastTs, $t, $halfLifeSeconds) + $m['as'];
-                $gVenue = $this->decay($gVenue, $gLastTs, $t, $halfLifeSeconds) + 1;
+                $gHome = $this->decay($gHome, $gLastTs, $t, $halfLifeSeconds) + $impW * $m['hs'];
+                $gAway = $this->decay($gAway, $gLastTs, $t, $halfLifeSeconds) + $impW * $m['as'];
+                $gVenue = $this->decay($gVenue, $gLastTs, $t, $halfLifeSeconds) + $impW;
             } else {
                 $gHome = $this->decay($gHome, $gLastTs, $t, $halfLifeSeconds);
                 $gAway = $this->decay($gAway, $gLastTs, $t, $halfLifeSeconds);
@@ -247,7 +273,7 @@ class BacktestEngine
     }
 
     /** Build prediction inputs for a team from the incremental state, decayed to $t. */
-    private function inputs(int $id, array &$elo, float $eloStart, array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $t, float $hl, float $leagueAvg, array &$form, array &$fifaPts, array &$fifaRank): RatingInputs
+    private function inputs(int $id, array &$elo, float $eloStart, array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $t, float $hl, float $leagueAvg, array &$form, array &$fifaPts, array &$fifaRank, array &$mv): RatingInputs
     {
         $factor = isset($lastTs[$id]) ? 0.5 ** (($t - $lastTs[$id]) / $hl) : 0.0;
         $w = ($sW[$id] ?? 0) * $factor;
@@ -256,6 +282,10 @@ class BacktestEngine
 
         $results = $form[$id] ?? [];
         $ordered = array_reverse($results); // most-recent first
+
+        // Days since this team's previous match (lastTs is set the first time a
+        // team appears, so it's null only before a team's debut).
+        $restDays = isset($lastTs[$id]) ? ($t - $lastTs[$id]) / 86400 : null;
 
         return new RatingInputs(
             code: (string) $id,
@@ -271,15 +301,17 @@ class BacktestEngine
             streakType: $ordered[0]['result'] ?? null,
             streakLen: 0,
             lastResults: $ordered,
+            restDays: $restDays,
+            marketValue: $mv[$id] ?? null,
         );
     }
 
-    private function accumulate(array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $id, int $gf, int $ga, int $t, float $hl): void
+    private function accumulate(array &$sFor, array &$sAgainst, array &$sW, array &$lastTs, int $id, int $gf, int $ga, int $t, float $hl, float $impW = 1.0): void
     {
         $factor = isset($lastTs[$id]) ? 0.5 ** (($t - $lastTs[$id]) / $hl) : 1.0;
-        $sFor[$id] = ($sFor[$id] ?? 0) * $factor + $gf;
-        $sAgainst[$id] = ($sAgainst[$id] ?? 0) * $factor + $ga;
-        $sW[$id] = ($sW[$id] ?? 0) * $factor + 1;
+        $sFor[$id] = ($sFor[$id] ?? 0) * $factor + $impW * $gf;
+        $sAgainst[$id] = ($sAgainst[$id] ?? 0) * $factor + $impW * $ga;
+        $sW[$id] = ($sW[$id] ?? 0) * $factor + $impW;
         $lastTs[$id] = $t;
     }
 
@@ -377,7 +409,7 @@ class BacktestEngine
                 'as' => (int) $r->away_score,
                 'ts' => strtotime($r->match_date),
                 'neutral' => (bool) $r->neutral,
-                'imp' => $this->importance($r->tournament),
+                'imp' => TournamentImportance::classify($r->tournament),
             ];
         }
 
@@ -409,23 +441,27 @@ class BacktestEngine
         return $this->fifaTimeline = $out;
     }
 
-    private function importance(string $tournament): string
+    /** @return list<array{ts:int,team:int,value:float}> ordered by date */
+    private function marketValueTimeline(): array
     {
-        $t = strtolower($tournament);
+        if ($this->mvTimeline !== null) {
+            return $this->mvTimeline;
+        }
 
-        return match (true) {
-            str_contains($t, 'qualifi') => 'qualifier',
-            str_contains($t, 'world cup') => 'world_cup',
-            str_contains($t, 'friendly') => 'friendly',
-            str_contains($t, 'euro') ||
-            str_contains($t, 'copa am') ||
-            str_contains($t, 'african cup') ||
-            str_contains($t, 'africa cup') ||
-            str_contains($t, 'asian cup') ||
-            str_contains($t, 'gold cup') ||
-            str_contains($t, 'nations league') ||
-            str_contains($t, 'confederations') => 'continental',
-            default => 'minor_tournament',
-        };
+        $rows = DB::table('team_market_values')
+            ->orderBy('as_of_date')
+            ->orderBy('id')
+            ->get(['team_id', 'squad_value_eur', 'as_of_date']);
+
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                'ts' => strtotime($r->as_of_date),
+                'team' => (int) $r->team_id,
+                'value' => (float) $r->squad_value_eur,
+            ];
+        }
+
+        return $this->mvTimeline = $out;
     }
 }

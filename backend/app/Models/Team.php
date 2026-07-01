@@ -33,4 +33,14 @@ class Team extends Model
     {
         return $this->hasOne(FifaRanking::class)->latestOfMany('rank_date');
     }
+
+    public function marketValues(): HasMany
+    {
+        return $this->hasMany(TeamMarketValue::class);
+    }
+
+    public function latestMarketValue(): HasOne
+    {
+        return $this->hasOne(TeamMarketValue::class)->latestOfMany('as_of_date');
+    }
 }

@@ -28,6 +28,10 @@ final class RatingInputs
         public readonly int $streakLen,
         /** @var list<array{result:string}> */
         public readonly array $lastResults,
+        /** Days since this team's previous match (null when no schedule context, e.g. the generic /predict). */
+        public readonly ?float $restDays = null,
+        /** National-team squad market value in EUR (null when unknown). */
+        public readonly ?float $marketValue = null,
     ) {
     }
 
@@ -50,6 +54,9 @@ final class RatingInputs
             streakType: $team->form?->streak_type,
             streakLen: (int) ($team->form?->streak_len ?? 0),
             lastResults: array_values($team->form?->last_results ?? []),
+            marketValue: $team->latestMarketValue?->squad_value_eur !== null
+                ? (float) $team->latestMarketValue->squad_value_eur
+                : null,
         );
     }
 }

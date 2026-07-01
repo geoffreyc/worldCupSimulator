@@ -29,8 +29,13 @@ class ModelCalibrator
         // meaningful cross-confederation prior — important for World Cup matchups
         // between teams that rarely meet, which the global backtest under-weights.
         'weights.elo' => [0.5, 0.55, 0.6, 0.65, 0.7, 0.75],
+        // Squad market-value weight; FIFA takes the remainder (1 - elo - mv).
+        'weights.mv' => [0.0, 0.1, 0.15, 0.2, 0.25, 0.3],
         'strength_coeff' => [0.0005, 0.0007, 0.0009, 0.0011, 0.0013, 0.0016, 0.002, 0.0025],
         'form_beta' => [0.0, 0.05, 0.1, 0.15, 0.2, 0.25],
+        // Elo points of power per day of rest advantage (capped at rest_cap_days).
+        // 0 = fatigue ignored; the fresher side is favoured for values > 0.
+        'rest_coeff' => [0.0, 2.0, 4.0, 6.0, 8.0, 12.0],
         'half_life_years' => [2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0],
         'dixon_coles_rho' => [-0.25, -0.2, -0.15, -0.1, -0.06, -0.03, 0.0],
         'elo.home_advantage' => [50, 70, 90, 110, 130],
@@ -115,10 +120,11 @@ class ModelCalibrator
         ];
     }
 
-    /** Couple the dependent FIFA weight to the Elo weight so they sum to 1. */
+    /** Couple the dependent FIFA weight so elo + fifa + mv sum to 1 (fifa ≥ 0). */
     private function coupled(array $params): array
     {
-        $params['weights.fifa'] = round(1.0 - $params['weights.elo'], 4);
+        $mv = (float) ($params['weights.mv'] ?? 0.0);
+        $params['weights.fifa'] = round(max(0.0, 1.0 - $params['weights.elo'] - $mv), 4);
 
         return $params;
     }

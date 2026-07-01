@@ -43,7 +43,7 @@ class EloBuilder
 
                 $gd = abs($m->home_score - $m->away_score);
                 $g = $gd <= 1 ? 1.0 : ($gd === 2 ? 1.5 : (11 + $gd) / 8.0);
-                $k = $kBase[$this->importance($m->tournament)];
+                $k = $kBase[TournamentImportance::classify($m->tournament)];
 
                 $delta = $k * $g * ($resultHome - $expHome);
                 $elo[$h] = $eh + $delta;
@@ -54,25 +54,5 @@ class EloBuilder
             });
 
         return ['elo' => $elo, 'matches' => $matches];
-    }
-
-    private function importance(string $tournament): string
-    {
-        $t = strtolower($tournament);
-
-        return match (true) {
-            str_contains($t, 'qualifi') => 'qualifier',
-            str_contains($t, 'world cup') => 'world_cup',
-            str_contains($t, 'friendly') => 'friendly',
-            str_contains($t, 'euro') ||
-            str_contains($t, 'copa am') ||
-            str_contains($t, 'african cup') ||
-            str_contains($t, 'africa cup') ||
-            str_contains($t, 'asian cup') ||
-            str_contains($t, 'gold cup') ||
-            str_contains($t, 'nations league') ||
-            str_contains($t, 'confederations') => 'continental',
-            default => 'minor_tournament',
-        };
     }
 }
