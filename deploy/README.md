@@ -53,9 +53,9 @@ Use SSH keys for a true one-click run (`ssh-copy-id USER@host`, or set `SSH_KEY`
 ```
 
 `--data` refreshes every data source — `data:fetch` (match results), `data:transfermarkt`
-(national-team squad values from the committed `database/data/*.csv`), then `cache:rebuild`.
-Run it once when deploying a release that adds/changes a data source (e.g. the
-market-value feature) so the new `team_market_values` table gets populated.
+(national-team squad values), `data:xg` (StatsBomb match xG), all from committed
+`database/data/*.csv`, then `cache:rebuild`. Run it once when deploying a release that
+adds/changes a data source so the new tables/columns get populated.
 
 ### First deploy
 With `deploy/.env.production` filled in, the first run uploads it as the server's
