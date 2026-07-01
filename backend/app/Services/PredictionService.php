@@ -231,6 +231,8 @@ class PredictionService
             'elo' => round($team->elo, 0),
             'power' => round($power, 0),
             'fifa_rank' => $team->fifaRank,
+            'market_value' => $team->marketValue !== null ? (int) round($team->marketValue) : null,
+            'rest_days' => $team->restDays !== null ? (int) round($team->restDays) : null,
             'form' => [
                 'streak_type' => $team->streakType,
                 'streak_len' => $team->streakLen,

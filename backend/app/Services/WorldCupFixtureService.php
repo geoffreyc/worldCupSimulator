@@ -113,6 +113,14 @@ class WorldCupFixtureService
                 'home' => $result['home']['power'],
                 'away' => $result['away']['power'],
             ],
+            'rest' => [
+                'home' => $result['home']['rest_days'],
+                'away' => $result['away']['rest_days'],
+            ],
+            'market_value' => [
+                'home' => $result['home']['market_value'],
+                'away' => $result['away']['market_value'],
+            ],
             'head_to_head' => $this->headToHead($home->id, $away->id, $cutoff),
             'cutoff' => $cutoff,
         ];

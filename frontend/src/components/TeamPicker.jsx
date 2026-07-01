@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/index.jsx'
+import { formatMarketValue } from '../format.js'
 
 // Searchable team selector. Shows the chosen team's name when closed; on focus
 // it opens a filterable list (World Cup 2026 sides float to the top).
@@ -84,6 +85,7 @@ export default function TeamPicker({ teams, value, onChange, placeholder }) {
               <span className="flag">{t.flag || '🏳️'}</span>
               <span>{t.name}</span>
               {t.wc2026 && <span className="wc-dot" title="World Cup 2026" />}
+              {t.market_value != null && <span className="mv">{formatMarketValue(t.market_value)}</span>}
               <span className="rk">{t.fifa_rank ? `#${t.fifa_rank}` : `${t.elo}`}</span>
             </li>
           ))}

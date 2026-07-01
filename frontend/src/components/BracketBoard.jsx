@@ -199,8 +199,8 @@ function MatchDetail({ m, t }) {
 function buildResult(m) {
   const p = m.predicted
   return {
-    home: { name: m.home.name, flag: m.home.flag, power: p.power.home },
-    away: { name: m.away.name, flag: m.away.flag, power: p.power.away },
+    home: { name: m.home.name, flag: m.home.flag, power: p.power.home, market_value: p.market_value?.home, rest_days: p.rest?.home },
+    away: { name: m.away.name, flag: m.away.flag, power: p.power.away, market_value: p.market_value?.away, rest_days: p.rest?.away },
     outcome: p.outcome,
     top_scores: p.top_scores,
     expected_goals: p.expected_goals,

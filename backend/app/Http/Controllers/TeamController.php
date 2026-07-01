@@ -12,7 +12,7 @@ class TeamController extends Controller
     {
         $wcTeamIds = Wc2026Group::pluck('team_id')->flip();
 
-        $teams = Team::with(['rating', 'latestFifaRanking'])
+        $teams = Team::with(['rating', 'latestFifaRanking', 'latestMarketValue'])
             ->whereHas('rating')
             ->get()
             ->map(fn (Team $t) => [
@@ -22,6 +22,7 @@ class TeamController extends Controller
                 'confederation' => $t->confederation,
                 'elo' => round($t->rating?->elo ?? 1500),
                 'fifa_rank' => $t->latestFifaRanking?->rank,
+                'market_value' => $t->latestMarketValue?->squad_value_eur,
                 'wc2026' => $wcTeamIds->has($t->id),
             ])
             ->sortByDesc('elo')

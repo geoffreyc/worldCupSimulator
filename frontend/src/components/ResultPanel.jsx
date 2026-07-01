@@ -1,10 +1,13 @@
 import { useI18n } from '../i18n/index.jsx'
+import { formatMarketValue } from '../format.js'
 
 // Breakdown of a prediction: outcome split, the five most likely scorelines,
 // expected goals and the all-time head-to-head record.
 export default function ResultPanel({ result }) {
   const { t } = useI18n()
   const { home, away, outcome, top_scores, expected_goals, head_to_head, knockout, advance, knockout_path } = result
+  const hasValue = home.market_value != null || away.market_value != null
+  const hasRest = home.rest_days != null || away.rest_days != null
 
   const pct = (x) => `${Math.round(x * 100)}%`
   const maxProb = Math.max(...top_scores.map((s) => s.prob))
@@ -89,6 +92,22 @@ export default function ResultPanel({ result }) {
               <div className="k">{t('res.power', { name: away.name })}</div>
               <div className="v">{away.power}</div>
             </div>
+            {hasValue && (
+              <div className="stat">
+                <div className="k">{t('res.squadValue')}</div>
+                <div className="v">
+                  {formatMarketValue(home.market_value) ?? '—'} <small>–</small> {formatMarketValue(away.market_value) ?? '—'}
+                </div>
+              </div>
+            )}
+            {hasRest && (
+              <div className="stat">
+                <div className="k">{t('res.rest')}</div>
+                <div className="v">
+                  {home.rest_days ?? '—'}{t('res.restUnit')} <small>–</small> {away.rest_days ?? '—'}{t('res.restUnit')}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

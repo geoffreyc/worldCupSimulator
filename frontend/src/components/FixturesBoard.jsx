@@ -156,8 +156,8 @@ function SummaryBox({ buckets, calibration, t }) {
 function buildResult(f) {
   const p = f.predicted
   return {
-    home: { name: f.home.name, flag: f.home.flag, power: p.power.home },
-    away: { name: f.away.name, flag: f.away.flag, power: p.power.away },
+    home: { name: f.home.name, flag: f.home.flag, power: p.power.home, market_value: p.market_value?.home, rest_days: p.rest?.home },
+    away: { name: f.away.name, flag: f.away.flag, power: p.power.away, market_value: p.market_value?.away, rest_days: p.rest?.away },
     outcome: p.outcome,
     top_scores: p.top_scores,
     expected_goals: p.expected_goals,

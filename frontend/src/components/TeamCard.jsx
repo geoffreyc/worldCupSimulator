@@ -1,5 +1,6 @@
 import TeamPicker from './TeamPicker.jsx'
 import { useI18n } from '../i18n/index.jsx'
+import { formatMarketValue } from '../format.js'
 
 // One side of the matchup: a picker plus the chosen nation's identity and
 // (once a prediction has run) its recent form and current streak.
@@ -24,6 +25,9 @@ export default function TeamCard({ side, teams, value, onChange, detail, isWinne
           <div className="statline">
             {team.fifa_rank && <span className="rank">{t('team.fifa', { rank: team.fifa_rank })}</span>}
             <span>Elo <b>{team.elo}</b></span>
+            {team.market_value != null && (
+              <span>{t('team.squad')} <b>{formatMarketValue(team.market_value)}</b></span>
+            )}
           </div>
           {detail?.form && (
             <div className="form-pills">

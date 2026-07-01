@@ -37,6 +37,7 @@ export default {
   'team.chooseAway': 'Choisir l’équipe à l’extérieur',
   'team.select': 'Sélectionnez une nation',
   'team.fifa': 'FIFA n°{rank}',
+  'team.squad': 'Effectif',
   'team.form': 'Forme',
   'team.streakW': 'Série de {n} victoires',
   'team.streakL': 'Série de {n} défaites',
@@ -59,6 +60,9 @@ export default {
   'res.xg': 'Buts attendus',
   'res.h2h': 'Face-à-face',
   'res.power': 'Puissance {name}',
+  'res.squadValue': 'Valeur de l’effectif',
+  'res.rest': 'Jours de repos',
+  'res.restUnit': 'j',
 
   'wc.groupFixtures': 'Matchs de groupes',
   'wc.group': 'Groupe',

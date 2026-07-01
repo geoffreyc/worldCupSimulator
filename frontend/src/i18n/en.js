@@ -37,6 +37,7 @@ export default {
   'team.chooseAway': 'Choose away nation',
   'team.select': 'Select a nation',
   'team.fifa': 'FIFA #{rank}',
+  'team.squad': 'Squad',
   'team.form': 'Form',
   'team.streakW': 'On a {n}-match win streak',
   'team.streakL': 'On a {n}-match losing run',
@@ -59,6 +60,9 @@ export default {
   'res.xg': 'Expected goals',
   'res.h2h': 'All-time H2H',
   'res.power': '{name} power',
+  'res.squadValue': 'Squad value',
+  'res.rest': 'Days rest',
+  'res.restUnit': 'd',
 
   'wc.groupFixtures': 'Group fixtures',
   'wc.group': 'Group',
