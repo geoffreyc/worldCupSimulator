@@ -116,6 +116,8 @@ class WorldCupBracketService
                     'top_scores' => $pred['top_scores'],
                     'head_to_head' => $pred['head_to_head'],
                     'power' => $pred['power'],
+                    'rest' => $pred['rest'],
+                    'market_value' => $pred['market_value'],
                     'winner' => $predWinnerSide,
                 ],
                 'actual' => $actualOut,

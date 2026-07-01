@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchWorldCupBracket } from '../api.js'
 import { useI18n } from '../i18n/index.jsx'
 import ResultPanel from './ResultPanel.jsx'
@@ -12,12 +12,18 @@ export default function BracketBoard() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [selected, setSelected] = useState(null)
+  const detailRef = useRef(null)
 
   useEffect(() => {
     fetchWorldCupBracket()
       .then(setData)
       .catch((e) => setError(e.message))
   }, [])
+
+  // The detail panel renders below the whole tree; scroll it into view on click.
+  useEffect(() => {
+    if (selected) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [selected])
 
   if (error) return <p className="notice error">{t('err.unreachable', { msg: error })}</p>
   if (!data) return <p className="notice">{t('common.warming')}</p>
@@ -71,7 +77,9 @@ export default function BracketBoard() {
       )}
 
       {selected ? (
-        <MatchDetail m={selected} t={t} />
+        <div ref={detailRef}>
+          <MatchDetail m={selected} t={t} />
+        </div>
       ) : (
         <p className="bm-hint">{t('bracket.selectHint')}</p>
       )}
